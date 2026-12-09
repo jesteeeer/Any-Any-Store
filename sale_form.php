@@ -9,120 +9,203 @@ if ($id) {
     $sale = $st->fetch();
     if (!$sale) { flash('Sale not found.'); header('Location: index.php'); exit; }
     $sale['sale_datetime'] = date('Y-m-d\TH:i', strtotime($sale['sale_datetime']));
+    if (!in_array($sale['payment_method'], ['Cash', 'GCash'], true)) $sale['payment_method'] = 'Cash';
     $st = $pdo->prepare('SELECT product_id, quantity, unit_price, discount FROM sale_items WHERE sale_id = ? ORDER BY sale_item_id');
     $st->execute([$id]); $lines = $st->fetchAll();
 }
-if (!$lines) $lines = [['product_id' => '', 'quantity' => 1, 'unit_price' => '', 'discount' => 0]];
 
-$products = $pdo->query('SELECT p.product_id, p.product_code, p.product_name, p.selling_price, c.category_name
+$products = $pdo->query('SELECT p.product_id, p.product_code, p.product_name, p.unit, p.selling_price, p.is_active,
+                                c.category_id, c.category_name
                          FROM products p JOIN categories c ON c.category_id = p.category_id
-                         WHERE p.is_active = 1 ORDER BY c.category_name, p.product_name')->fetchAll();
+                         ORDER BY c.category_id, p.product_name')->fetchAll();
+$categories = $pdo->query('SELECT category_id, category_name FROM categories ORDER BY category_id')->fetchAll();
+$top = $pdo->query('SELECT product_id FROM sale_items GROUP BY product_id ORDER BY SUM(quantity) DESC LIMIT 8')
+           ->fetchAll(PDO::FETCH_COLUMN);
 
-function product_options($products, $selected) {
-    $out = '<option value="">Select product&hellip;</option>'; $cat = null;
-    foreach ($products as $p) {
-        if ($p['category_name'] !== $cat) { if ($cat !== null) $out .= '</optgroup>'; $cat = $p['category_name']; $out .= '<optgroup label="' . h($cat) . '">'; }
-        $out .= '<option value="' . (int)$p['product_id'] . '" data-price="' . h($p['selling_price']) . '"'
-              . ((string)$selected === (string)$p['product_id'] ? ' selected' : '') . '>'
-              . h($p['product_code'] . ' - ' . $p['product_name']) . '</option>';
-    }
-    return $out . '</optgroup>';
+$productData = [];
+foreach ($products as $p) {
+    $productData[(int)$p['product_id']] = ['name' => $p['product_name'], 'unit' => $p['unit'], 'price' => (float)$p['selling_price']];
 }
+$initialLines = array_map(fn($l) => [
+    'id' => (int)$l['product_id'], 'qty' => (int)$l['quantity'],
+    'price' => (float)$l['unit_price'], 'disc' => (float)$l['discount'],
+], $lines);
+
 page_top($id ? 'Edit Sale' : 'New Sale', 'sale_form.php');
 ?>
-<h1><?= $id ? 'Edit sale #' . $id : 'New sale' ?></h1>
-<form method="post" action="save_sale.php" id="saleForm">
-  <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
-  <fieldset class="grid">
-    <legend>Sale details</legend>
-    <label>Date and time <input type="datetime-local" name="sale_datetime" id="saleWhen" value="<?= h($sale['sale_datetime']) ?>" required<?= $id ? '' : ' data-default-now="1"' ?>></label>
-    <label>Customer type
-      <select name="customer_type">
-        <?php foreach (['Walk-in', 'Suki', 'Reseller'] as $c): ?>
-          <option <?= $sale['customer_type'] === $c ? 'selected' : '' ?>><?= $c ?></option>
-        <?php endforeach; ?>
-      </select>
-    </label>
-    <label>Payment method
-      <select name="payment_method">
-        <?php foreach (['Cash', 'GCash', 'Utang'] as $p): ?>
-          <option <?= $sale['payment_method'] === $p ? 'selected' : '' ?>><?= $p ?></option>
-        <?php endforeach; ?>
-      </select>
-    </label>
-  </fieldset>
-
-  <fieldset>
-    <legend>Items</legend>
-    <div class="tablewrap"><table id="lines">
-      <thead><tr><th>Product</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Discount</th><th class="num">Amount</th><th></th></tr></thead>
-      <tbody>
-      <?php foreach ($lines as $l): ?>
-        <tr>
-          <td><select name="product_id[]" class="prod" required><?= product_options($products, $l['product_id']) ?></select></td>
-          <td class="num"><input type="number" name="quantity[]" class="qty" min="1" step="1" value="<?= h($l['quantity']) ?>" required></td>
-          <td class="num"><input type="number" name="unit_price[]" class="price" min="0" step="0.01" value="<?= h($l['unit_price']) ?>" required></td>
-          <td class="num"><input type="number" name="discount[]" class="disc" min="0" step="0.01" value="<?= h($l['discount']) ?>"></td>
-          <td class="num amount">0.00</td>
-          <td><button type="button" class="link danger remove" aria-label="Remove item">Remove</button></td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table></div>
-    <div class="formbar spread">
-      <button type="button" class="btn ghost" id="addLine">+ Add item</button>
-      <div class="grand">Total: <b id="grand">&#8369;0.00</b></div>
+<div class="layout">
+  <section aria-label="Products">
+    <div class="page-head">
+      <h1><?= $id ? 'Edit sale #' . $id : 'New sale' ?></h1>
+      <label class="search"><span class="sr">Search products</span>
+        <input type="search" id="search" placeholder="Search products" autocomplete="off"></label>
     </div>
-  </fieldset>
-  <div class="formbar">
-    <a href="index.php" class="btn ghost">Cancel</a>
-    <button class="btn"><?= $id ? 'Save changes' : 'Save sale' ?></button>
-  </div>
-</form>
+
+    <div class="chips" aria-label="Filter">
+      <button type="button" class="chip on" data-cat="all">All</button>
+      <button type="button" class="chip" data-cat="top">Best sellers</button>
+      <?php foreach ($categories as $c): ?>
+        <button type="button" class="chip" data-cat="<?= (int)$c['category_id'] ?>"><?= h($c['category_name']) ?></button>
+      <?php endforeach; ?>
+    </div>
+
+    <div class="grid">
+      <?php foreach ($products as $p): if (!$p['is_active']) continue; ?>
+        <button type="button" class="item" data-id="<?= (int)$p['product_id'] ?>" data-cat="<?= (int)$p['category_id'] ?>"
+                data-top="<?= in_array($p['product_id'], $top) ? 1 : 0 ?>" style="--c:<?= category_color($p['category_id']) ?>"
+                data-search="<?= h(strtolower($p['product_name'] . ' ' . $p['product_code'] . ' ' . $p['category_name'])) ?>">
+          <span class="name"><?= h($p['product_name']) ?></span>
+          <span class="price"><?= peso($p['selling_price']) ?><small><?= h($p['unit']) ?></small></span>
+          <span class="qty-badge" hidden></span>
+        </button>
+      <?php endforeach; ?>
+      <p class="none" id="none" hidden>No products found.</p>
+    </div>
+  </section>
+
+  <aside class="side" aria-label="Order">
+    <form method="post" action="save_sale.php" id="saleForm" class="panel">
+      <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+      <div class="panel-title"><h2>Order</h2><button type="button" class="link" id="clearAll" hidden>Clear</button></div>
+
+      <div id="lines" class="lines"></div>
+      <p class="empty" id="emptyOrder">Tap a product to add it.</p>
+
+      <div class="totals">
+        <div id="discRow" hidden><span>Discount</span><span id="discTotal"></span></div>
+        <div class="grand"><span>Total</span><span id="grand">&#8369;0.00</span></div>
+      </div>
+
+      <fieldset class="seg">
+        <legend>Customer</legend>
+        <div class="track">
+          <?php foreach (['Walk-in', 'Suki', 'Reseller'] as $c): ?>
+            <label><input type="radio" name="customer_type" value="<?= $c ?>" <?= $sale['customer_type'] === $c ? 'checked' : '' ?>><span><?= $c ?></span></label>
+          <?php endforeach; ?>
+        </div>
+      </fieldset>
+      <fieldset class="seg">
+        <legend>Payment</legend>
+        <div class="track">
+          <?php foreach (['Cash', 'GCash'] as $p): ?>
+            <label><input type="radio" name="payment_method" value="<?= $p ?>" <?= $sale['payment_method'] === $p ? 'checked' : '' ?>><span><?= $p ?></span></label>
+          <?php endforeach; ?>
+        </div>
+      </fieldset>
+      <label class="field">Date and time
+        <input type="datetime-local" name="sale_datetime" id="saleWhen" value="<?= h($sale['sale_datetime']) ?>" required<?= $id ? '' : ' data-default-now="1"' ?>>
+      </label>
+
+      <div id="hidden"></div>
+      <div class="actions-col">
+        <button class="btn block" id="saveBtn" disabled><?= $id ? 'Save changes' : 'Save sale' ?></button>
+        <a href="index.php" class="link">Cancel</a>
+      </div>
+    </form>
+  </aside>
+</div>
+
 <script>
 (function () {
-  // New sale: default the date and time to this computer's current date and time (still editable)
-  const when = document.getElementById('saleWhen');
+  const PRODUCTS = <?= json_encode($productData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+  const lines = new Map();   // product id -> {qty, price, disc, open}
+  <?= json_encode($initialLines) ?>.forEach(l => lines.set(l.id, {qty: l.qty, price: l.price, disc: l.disc, open: false}));
+
+  const $ = s => document.querySelector(s);
+  const fmt = n => '₱' + n.toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  // New sale: default to this computer's current date and time (still editable)
+  const when = $('#saleWhen');
   if (when.dataset.defaultNow) {
-    const now = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    when.value = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
-                 'T' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    when.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   }
-  const tbody = document.querySelector('#lines tbody');
-  const fmt = n => n.toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  function recalc() {
-    let total = 0;
-    tbody.querySelectorAll('tr').forEach(tr => {
-      const q = parseFloat(tr.querySelector('.qty').value) || 0;
-      const p = parseFloat(tr.querySelector('.price').value) || 0;
-      const d = parseFloat(tr.querySelector('.disc').value) || 0;
-      const a = Math.max(0, q * p - d);
-      tr.querySelector('.amount').textContent = fmt(a);
-      total += a;
+
+  function add(id) {
+    const l = lines.get(id);
+    if (l) l.qty += 1; else lines.set(id, {qty: 1, price: PRODUCTS[id].price, disc: 0, open: false});
+    render();
+  }
+
+  function render() {
+    const box = $('#lines');
+    let total = 0, disc = 0;
+    box.innerHTML = '';
+    lines.forEach((l, id) => {
+      const p = PRODUCTS[id] || {name: 'Product #' + id, unit: ''};
+      const gross = l.qty * l.price, d = Math.min(l.disc, gross);
+      total += gross - d; disc += d;
+      const row = document.createElement('div');
+      row.className = 'line';
+      row.innerHTML = `
+        <span class="lname">${esc(p.name)}</span>
+        <span class="stepper">
+          <button type="button" class="minus" aria-label="Less">−</button>
+          <input type="number" class="q" min="1" step="1" value="${l.qty}" aria-label="Quantity">
+          <button type="button" class="plus" aria-label="More">+</button>
+        </span>
+        <span class="lamt">${fmt(gross - d)}</span>
+        <span class="lprice">${fmt(l.price)} each${d ? ' · less ' + fmt(d) : ''} ·
+          <button type="button" class="link toggle">${l.open ? 'done' : 'edit'}</button></span>
+        <button type="button" class="link rm" aria-label="Remove ${esc(p.name)}">×</button>
+        ${l.open ? `<div class="edit">
+          <label>Price each <input type="number" class="price" min="0" step="0.01" value="${l.price}"></label>
+          <label>Discount <input type="number" class="disc" min="0" step="0.01" value="${l.disc}"></label></div>` : ''}`;
+      row.querySelector('.minus').onclick = () => { if (l.qty > 1) l.qty--; else lines.delete(id); render(); };
+      row.querySelector('.plus').onclick = () => { l.qty++; render(); };
+      row.querySelector('.rm').onclick = () => { lines.delete(id); render(); };
+      row.querySelector('.toggle').onclick = () => { l.open = !l.open; render(); };
+      row.querySelector('.q').onchange = e => { l.qty = Math.max(1, parseInt(e.target.value) || 1); render(); };
+      if (l.open) {
+        row.querySelector('.price').onchange = e => { l.price = Math.max(0, parseFloat(e.target.value) || 0); render(); };
+        row.querySelector('.disc').onchange = e => { l.disc = Math.max(0, parseFloat(e.target.value) || 0); render(); };
+      }
+      box.appendChild(row);
     });
-    document.getElementById('grand').textContent = '₱' + fmt(total);
+    $('#emptyOrder').hidden = lines.size > 0;
+    $('#clearAll').hidden = lines.size === 0;
+    $('#discRow').hidden = disc === 0;
+    $('#discTotal').textContent = '−' + fmt(disc);
+    $('#grand').textContent = fmt(total);
+    $('#saveBtn').disabled = lines.size === 0;
+    document.querySelectorAll('.item').forEach(c => {
+      const l = lines.get(+c.dataset.id), b = c.querySelector('.qty-badge');
+      b.hidden = !l; if (l) b.textContent = l.qty;
+      c.classList.toggle('in', !!l);
+    });
   }
-  tbody.addEventListener('change', e => {
-    if (e.target.classList.contains('prod')) {
-      const opt = e.target.selectedOptions[0];
-      if (opt && opt.dataset.price) e.target.closest('tr').querySelector('.price').value = opt.dataset.price;
-    }
-    recalc();
+  $('#clearAll').onclick = () => { lines.clear(); render(); };
+
+  document.querySelectorAll('.item').forEach(c => c.addEventListener('click', () => add(+c.dataset.id)));
+  let cat = 'all';
+  function filter() {
+    const q = $('#search').value.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('.item').forEach(c => {
+      const ok = (cat === 'all' || (cat === 'top' ? c.dataset.top === '1' : c.dataset.cat === cat))
+                 && (!q || c.dataset.search.includes(q));
+      c.hidden = !ok; if (ok) shown++;
+    });
+    $('#none').hidden = shown > 0;
+  }
+  document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); cat = b.dataset.cat; filter();
+  }));
+  $('#search').addEventListener('input', filter);
+
+  $('#saleForm').addEventListener('submit', e => {
+    if (!lines.size) { e.preventDefault(); return; }
+    const h = $('#hidden'); h.innerHTML = '';
+    lines.forEach((l, id) => {
+      [['product_id[]', id], ['quantity[]', l.qty], ['unit_price[]', l.price], ['discount[]', l.disc]].forEach(([n, v]) => {
+        const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; h.appendChild(i);
+      });
+    });
   });
-  tbody.addEventListener('input', recalc);
-  tbody.addEventListener('click', e => {
-    if (e.target.classList.contains('remove') && tbody.rows.length > 1) { e.target.closest('tr').remove(); recalc(); }
-  });
-  document.getElementById('addLine').addEventListener('click', () => {
-    const tr = tbody.rows[0].cloneNode(true);
-    tr.querySelector('.prod').value = '';
-    tr.querySelector('.qty').value = 1;
-    tr.querySelector('.price').value = '';
-    tr.querySelector('.disc').value = 0;
-    tbody.appendChild(tr); recalc();
-  });
-  recalc();
+
+  render();
 })();
 </script>
 <?php page_bottom();
