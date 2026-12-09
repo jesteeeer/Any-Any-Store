@@ -1,6 +1,6 @@
 <?php
 require 'config.php';
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { header('Location: products.php?id=' . $id); exit; }
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') { header('Location: products.php'); exit; }
 check_csrf();
 $id   = (int)($_POST['id'] ?? 0);
 $code = strtoupper(trim($_POST['product_code'] ?? ''));
