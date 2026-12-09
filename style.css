@@ -552,6 +552,7 @@ label>select {
     padding: 4px 0;
     text-align: center;
     -moz-appearance: textfield;
+    appearance: textfield;
 }
 
 .stepper input::-webkit-inner-spin-button {
