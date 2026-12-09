@@ -82,7 +82,7 @@ page_top('Products', 'products.php');
           <?php foreach ($suppliers as $s): ?><option value="<?= (int)$s['supplier_id'] ?>"><?= h($s['supplier_name']) ?></option><?php endforeach; ?>
         </select></label>
       <div class="stock-box">
-        <div class="stock-now"><span>In stock</span><b id="stockNow">0</b></div>
+        <div class="stock-now"><span>In stock </span><b id="stockNow">0</b></div>
         <div class="two">
           <label class="field"><span id="addLabel">Add stock</span> <input type="number" name="add_stock" id="fAdd" min="0" step="1" placeholder="0"></label>
           <label class="field">Reorder at <input type="number" name="reorder_level" id="fReorder" min="0" step="1" required></label>
