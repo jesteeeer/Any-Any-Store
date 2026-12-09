@@ -24,7 +24,21 @@ body {
     margin: 0;
     background: var(--bg);
     color: var(--text);
-    font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font: 15px/1.5 "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+h1,
+h2,
+.brand,
+nav a,
+.btn,
+.chip,
+.seg span,
+.total-box .value,
+.totals .grand,
+.section-label,
+th {
+    font-family: "Poppins", "Inter", "Segoe UI", system-ui, sans-serif;
 }
 
 [hidden] {
@@ -52,42 +66,51 @@ a {
     color: var(--accent);
 }
 
-header {
+.topbar {
     background: var(--surface);
     border-bottom: 1px solid var(--line);
-    display: flex;
-    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.topbar-inner {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 0 20px;
+    height: 64px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 0 24px;
-    min-height: 60px;
+    gap: 16px;
 }
 
 .brand {
     font-weight: 700;
-    font-size: 18px;
-    color: var(--accent-dark);
+    font-size: 16px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--text);
+    text-decoration: none;
+    justify-self: start;
 }
 
-.brand span {
-    font-weight: 400;
-    color: var(--muted);
-    font-size: 14px;
-    margin-left: 6px;
+.brand:hover {
+    color: var(--accent-dark);
 }
 
 nav {
     display: flex;
-    gap: 22px;
+    gap: 32px;
 }
 
 nav a {
+    position: relative;
     color: var(--muted);
     text-decoration: none;
-    padding: 19px 0 17px;
-    border-bottom: 2px solid transparent;
+    font-size: 14px;
     font-weight: 500;
+    padding: 22px 0;
 }
 
 nav a:hover {
@@ -96,7 +119,29 @@ nav a:hover {
 
 nav a.on {
     color: var(--text);
-    border-bottom-color: var(--accent);
+}
+
+nav a.on::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+}
+
+.topbar-right {
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.today {
+    font-size: 13px;
+    color: var(--muted);
 }
 
 main {
@@ -130,7 +175,7 @@ footer {
 
 .side {
     position: sticky;
-    top: 16px;
+    top: 80px;
 }
 
 .page-head {
@@ -256,6 +301,7 @@ label>select {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
+
 
 .chips {
     display: flex;
@@ -603,7 +649,6 @@ label>select {
     padding: 6px;
 }
 
-
 .table-card {
     background: var(--surface);
     border: 1px solid var(--line);
@@ -651,12 +696,23 @@ tbody tr:hover {
 
 .row-actions {
     display: flex;
-    gap: 14px;
+    gap: 16px;
     justify-content: flex-end;
+    align-items: center;
 }
 
 .row-actions form {
     margin: 0;
+    display: flex;
+}
+
+.row-actions .link {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    line-height: 24px;
+    font-size: 13px;
+    font-family: inherit;
 }
 
 .pill {
@@ -836,16 +892,25 @@ tbody tr:hover {
         position: static;
     }
 
-    header {
-        padding: 0 16px;
+    .topbar-inner {
+        grid-template-columns: 1fr auto;
+        height: auto;
+        padding: 10px 16px 0;
+        row-gap: 0;
     }
 
     nav {
-        gap: 16px;
+        grid-column: 1 / -1;
+        grid-row: 2;
+        gap: 24px;
     }
 
     nav a {
-        padding: 12px 0 10px;
+        padding: 10px 0 12px;
+    }
+
+    nav a.on::after {
+        bottom: 4px;
     }
 
     main {
