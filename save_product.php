@@ -1,6 +1,6 @@
 <?php
 require 'config.php';
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { header('Location: products.php'); exit; }
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') { header('Location: products.php?id=' . $id); exit; }
 check_csrf();
 $id   = (int)($_POST['id'] ?? 0);
 $code = strtoupper(trim($_POST['product_code'] ?? ''));
@@ -31,6 +31,7 @@ if ($id) {
     $pdo->prepare('UPDATE products SET product_code=?, product_name=?, category_id=?, supplier_id=?, unit=?, cost_price=?, selling_price=?, reorder_level=?, is_active=? WHERE product_id=?')->execute($vals);
 } else {
     $pdo->prepare('INSERT INTO products (product_code, product_name, category_id, supplier_id, unit, cost_price, selling_price, reorder_level, is_active) VALUES (?,?,?,?,?,?,?,?,?)')->execute($vals);
+    $id = (int)$pdo->lastInsertId();
 }
 flash("Saved product $code.");
-header('Location: products.php');
+header('Location: products.php?id=' . $id);
