@@ -1,0 +1,57 @@
+<?php
+// Use Philippine time for dates created on the server
+date_default_timezone_set('Asia/Manila');
+
+// Database connection (XAMPP default: user "root", no password)
+$DB_HOST = getenv('TB_DB_HOST') ?: '127.0.0.1';
+$DB_NAME = getenv('TB_DB_NAME') ?: 'tindahan_bi';
+$DB_USER = getenv('TB_DB_USER') ?: 'root';
+$DB_PASS = getenv('TB_DB_PASS') ?: '';
+$dsn = getenv('TB_DSN') ?: "mysql:host=$DB_HOST;dbname=$DB_NAME;charset=utf8mb4";
+try {
+    $pdo = new PDO($dsn, $DB_USER, $DB_PASS, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+} catch (PDOException $e) {
+    http_response_code(500);
+    exit('Cannot connect to the database. Start MySQL in XAMPP and import tindahan_schema.sql first.');
+}
+if (session_status() !== PHP_SESSION_ACTIVE) session_start();
+
+function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+function peso($n) { return '&#8369;' . number_format((float)$n, 2); }
+function csrf_token() {
+    if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
+    return $_SESSION['csrf'];
+}
+function csrf_field() { return '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'; }
+function check_csrf() {
+    if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
+        http_response_code(400); exit('Invalid form token. Go back and try again.');
+    }
+}
+function flash($msg = null) {
+    if ($msg !== null) { $_SESSION['flash'] = $msg; return null; }
+    $m = $_SESSION['flash'] ?? null; unset($_SESSION['flash']); return $m;
+}
+function fail($errors) {
+    http_response_code(422);
+    exit('<p>' . implode('<br>', array_map('h', (array)$errors)) . '</p><p><a href="javascript:history.back()">Go back</a></p>');
+}
+function page_top($title, $active) {
+    $nav = ['index.php' => 'Sales', 'sale_form.php' => 'New Sale', 'products.php' => 'Products'];
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+       . '<meta name="viewport" content="width=device-width,initial-scale=1">'
+       . '<title>' . h($title) . ' | Tindahan Sales Monitor</title>'
+       . '<link rel="stylesheet" href="style.css"></head><body>'
+       . '<header><div class="brand">Any-Any Store <span>Sales Monitor</span></div><nav>';
+    foreach ($nav as $href => $label) {
+        echo '<a href="' . $href . '"' . ($active === $href ? ' class="on"' : '') . '>' . $label . '</a>';
+    }
+    echo '</nav></header><main>';
+    if ($m = flash()) echo '<div class="flash">' . h($m) . '</div>';
+}
+function page_bottom() {
+    echo '</main><footer>Tindahan Sales Monitor &middot; Fictional Store</footer></body></html>';
+}
