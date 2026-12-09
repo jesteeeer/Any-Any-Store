@@ -11,9 +11,8 @@ $pay     = $_POST['payment_method'] ?? '';
 $errors = [];
 $dtObj = DateTime::createFromFormat('Y-m-d\TH:i', $dtRaw);
 if (!$dtObj) $errors[] = 'Enter a valid date and time.';
-if (!in_array($pay, ['Cash', 'GCash', 'Utang'], true)) $errors[] = 'Choose a payment method.';
+if (!in_array($pay, ['Cash', 'GCash'], true)) $errors[] = 'Choose a payment method (Cash or GCash).';
 if (!in_array($ctype, ['Walk-in', 'Suki', 'Reseller'], true)) $errors[] = 'Choose a customer type.';
-if ($pay === 'Utang' && $ctype === 'Walk-in') $errors[] = 'Utang (credit) is only for Suki or Reseller customers, not walk-ins.';
 
 $valid = $pdo->query('SELECT product_id FROM products')->fetchAll(PDO::FETCH_COLUMN);
 $lines = [];
