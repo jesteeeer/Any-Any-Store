@@ -13,8 +13,10 @@ foreach ($rows as $r) {
         'code' => $r['product_code'], 'name' => $r['product_name'], 'category' => (int)$r['category_id'],
         'supplier' => (int)$r['supplier_id'], 'unit' => $r['unit'], 'cost' => (float)$r['cost_price'],
         'price' => (float)$r['selling_price'], 'reorder' => (int)$r['reorder_level'], 'active' => (int)$r['is_active'],
+        'stock' => (int)$r['stock'],
     ];
 }
+$lowCount = count(array_filter($rows, fn($r) => $r['is_active'] && $r['stock'] <= $r['reorder_level']));
 $selected = (int)($_GET['id'] ?? 0);
 if (!isset($data[$selected])) $selected = 0;
 
@@ -30,6 +32,7 @@ page_top('Products', 'products.php');
 
     <div class="chips" aria-label="Categories">
       <button type="button" class="chip on" data-cat="all">All</button>
+      <button type="button" class="chip" data-cat="low">Low stock<?= $lowCount ? ' (' . $lowCount . ')' : '' ?></button>
       <?php foreach ($categories as $c): ?>
         <button type="button" class="chip" data-cat="<?= (int)$c['category_id'] ?>"><?= h($c['category_name']) ?></button>
       <?php endforeach; ?>
@@ -38,12 +41,16 @@ page_top('Products', 'products.php');
     <div class="grid">
       <?php foreach ($rows as $r):
             $m = $r['selling_price'] > 0 ? ($r['selling_price'] - $r['cost_price']) / $r['selling_price'] * 100 : 0; ?>
+        <?php $low = $r['is_active'] && $r['stock'] <= $r['reorder_level']; ?>
         <button type="button" class="item<?= $r['is_active'] ? '' : ' off' ?><?= (int)$r['product_id'] === $selected ? ' selected' : '' ?>"
-                data-id="<?= (int)$r['product_id'] ?>" data-cat="<?= (int)$r['category_id'] ?>" style="--c:<?= category_color($r['category_id']) ?>"
+                data-id="<?= (int)$r['product_id'] ?>" data-cat="<?= (int)$r['category_id'] ?>" data-low="<?= $low ? 1 : 0 ?>" style="--c:<?= category_color($r['category_id']) ?>"
                 data-search="<?= h(strtolower($r['product_name'] . ' ' . $r['product_code'] . ' ' . $r['category_name'])) ?>">
           <span class="name"><?= h($r['product_name']) ?></span>
           <span class="price"><?= peso($r['selling_price']) ?><small><?= h($r['unit']) ?></small></span>
-          <span class="sub"><?= $r['is_active'] ? number_format($m, 0) . '% margin' : 'Inactive' ?></span>
+          <?php if (!$r['is_active']): ?><span class="sub">Inactive</span>
+          <?php elseif ((int)$r['stock'] <= 0): ?><span class="sub bad">Out of stock</span>
+          <?php elseif ($low): ?><span class="sub warn">Low stock &middot; <?= (int)$r['stock'] ?> left</span>
+          <?php else: ?><span class="sub"><?= (int)$r['stock'] ?> in stock</span><?php endif; ?>
         </button>
       <?php endforeach; ?>
       <p class="none" id="none" hidden>No products found.</p>
@@ -74,7 +81,14 @@ page_top('Products', 'products.php');
         <select name="supplier_id" id="fSup" required><option value="">Choose…</option>
           <?php foreach ($suppliers as $s): ?><option value="<?= (int)$s['supplier_id'] ?>"><?= h($s['supplier_name']) ?></option><?php endforeach; ?>
         </select></label>
-      <label class="field">Reorder level <input type="number" name="reorder_level" id="fReorder" min="0" step="1" required></label>
+      <div class="stock-box">
+        <div class="stock-now"><span>In stock</span><b id="stockNow">0</b></div>
+        <div class="two">
+          <label class="field"><span id="addLabel">Add stock</span> <input type="number" name="add_stock" id="fAdd" min="0" step="1" placeholder="0"></label>
+          <label class="field">Reorder at <input type="number" name="reorder_level" id="fReorder" min="0" step="1" required></label>
+        </div>
+        <label class="field">Note (optional) <input type="text" name="stock_note" id="fNote" maxlength="100" placeholder="e.g. delivery from supplier"></label>
+      </div>
       <label class="check"><input type="checkbox" name="is_active" id="fActive" value="1"> Show on New Sale</label>
 
       <button class="btn block" id="saveBtn">Add product</button>
@@ -99,6 +113,9 @@ page_top('Products', 'products.php');
     $('#fSup').value = p ? p.supplier : '';
     $('#fReorder').value = p ? p.reorder : 10;
     $('#fActive').checked = p ? !!p.active : true;
+    $('#fAdd').value = ''; $('#fNote').value = '';
+    $('#addLabel').textContent = p ? 'Add stock' : 'Starting stock';
+    stockPreview();
     $('#formTitle').textContent = p ? 'Edit product' : 'New product';
     $('#saveBtn').textContent = p ? 'Save changes' : 'Add product';
     $('#newBtn').hidden = !p;
@@ -115,18 +132,28 @@ page_top('Products', 'products.php');
     note.innerHTML = 'Margin <b class="' + (m < 0 ? 'bad' : '') + '">' + m.toFixed(1) + '%</b> (₱' + (price - cost).toFixed(2) + ' per ' + ($('#fUnit').value || 'unit') + ')';
   }
   ['#fCost', '#fPrice', '#fUnit'].forEach(s => $(s).addEventListener('input', margin));
+  function stockPreview() {
+    const p = DATA[$('#fId').value], now = p ? p.stock : 0, add = parseInt($('#fAdd').value) || 0;
+    const unit = $('#fUnit').value || '';
+    $('#stockNow').textContent = add > 0 ? `${now} + ${add} = ${now + add} ${unit}` : `${now} ${unit}`;
+    const reorder = parseInt($('#fReorder').value);
+    $('#stockNow').className = (now + add) <= 0 ? 'bad' : (!isNaN(reorder) && (now + add) <= reorder ? 'warn' : '');
+  }
+  ['#fAdd', '#fReorder', '#fUnit'].forEach(s => $(s).addEventListener('input', stockPreview));
   document.querySelectorAll('.item').forEach(c => c.addEventListener('click', () => load(+c.dataset.id, true)));
   $('#newBtn').addEventListener('click', () => { load(0, true); $('#fName').focus(); });
 
+  // Keep the scroll position after saving (the page reloads once)
   $('#productForm').addEventListener('submit', () => { try { sessionStorage.setItem('prodScroll', scrollY); } catch (e) {} });
   try { const y = sessionStorage.getItem('prodScroll'); if (y !== null) { scrollTo(0, +y); sessionStorage.removeItem('prodScroll'); } } catch (e) {}
 
+  // Category chips + search
   let cat = 'all';
   function filter() {
     const q = $('#search').value.trim().toLowerCase();
     let shown = 0;
     document.querySelectorAll('.item').forEach(c => {
-      const ok = (cat === 'all' || c.dataset.cat === cat) && (!q || c.dataset.search.includes(q));
+      const ok = (cat === 'all' || (cat === 'low' ? c.dataset.low === '1' : c.dataset.cat === cat)) && (!q || c.dataset.search.includes(q));
       c.hidden = !ok; if (ok) shown++;
     });
     $('#none').hidden = shown > 0;

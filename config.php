@@ -61,5 +61,5 @@ function page_top($title, $active) {
     if ($m = flash()) echo '<div class="flash">' . h($m) . '</div>';
 }
 function page_bottom() {
-    echo '</main><footer>Any-Any Tindahan Sales Monitor &middot; fictional store &middot; BI final project</footer></body></html>';
+    echo '</main><footer>Any-Any Tindahan Sales Monitor &middot; Fictional Store</footer></body></html>';
 }

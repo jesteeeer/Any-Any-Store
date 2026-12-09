@@ -14,7 +14,7 @@ if ($id) {
     $st->execute([$id]); $lines = $st->fetchAll();
 }
 
-$products = $pdo->query('SELECT p.product_id, p.product_code, p.product_name, p.unit, p.selling_price, p.is_active,
+$products = $pdo->query('SELECT p.product_id, p.product_code, p.product_name, p.unit, p.selling_price, p.is_active, p.stock, p.reorder_level,
                                 c.category_id, c.category_name
                          FROM products p JOIN categories c ON c.category_id = p.category_id
                          ORDER BY c.category_id, p.product_name')->fetchAll();
@@ -22,9 +22,13 @@ $categories = $pdo->query('SELECT category_id, category_name FROM categories ORD
 $top = $pdo->query('SELECT product_id FROM sale_items GROUP BY product_id ORDER BY SUM(quantity) DESC LIMIT 8')
            ->fetchAll(PDO::FETCH_COLUMN);
 
+$inThisSale = [];
+foreach ($lines as $l) $inThisSale[(int)$l['product_id']] = ($inThisSale[(int)$l['product_id']] ?? 0) + (int)$l['quantity'];
 $productData = [];
 foreach ($products as $p) {
-    $productData[(int)$p['product_id']] = ['name' => $p['product_name'], 'unit' => $p['unit'], 'price' => (float)$p['selling_price']];
+    $pid = (int)$p['product_id'];
+    $productData[$pid] = ['name' => $p['product_name'], 'unit' => $p['unit'], 'price' => (float)$p['selling_price'],
+                          'avail' => max(0, (int)$p['stock']) + ($inThisSale[$pid] ?? 0)];
 }
 $initialLines = array_map(fn($l) => [
     'id' => (int)$l['product_id'], 'qty' => (int)$l['quantity'],
@@ -50,12 +54,15 @@ page_top($id ? 'Edit Sale' : 'New Sale', 'sale_form.php');
     </div>
 
     <div class="grid">
-      <?php foreach ($products as $p): if (!$p['is_active']) continue; ?>
-        <button type="button" class="item" data-id="<?= (int)$p['product_id'] ?>" data-cat="<?= (int)$p['category_id'] ?>"
+      <?php foreach ($products as $p): if (!$p['is_active']) continue;
+            $avail = $productData[(int)$p['product_id']]['avail']; ?>
+        <button type="button" class="item<?= $avail <= 0 ? ' out' : '' ?>" data-id="<?= (int)$p['product_id'] ?>" data-cat="<?= (int)$p['category_id'] ?>"
                 data-top="<?= in_array($p['product_id'], $top) ? 1 : 0 ?>" style="--c:<?= category_color($p['category_id']) ?>"
                 data-search="<?= h(strtolower($p['product_name'] . ' ' . $p['product_code'] . ' ' . $p['category_name'])) ?>">
           <span class="name"><?= h($p['product_name']) ?></span>
           <span class="price"><?= peso($p['selling_price']) ?><small><?= h($p['unit']) ?></small></span>
+          <?php if ($avail <= 0): ?><span class="sub bad">Out of stock</span>
+          <?php elseif ($avail <= $p['reorder_level']): ?><span class="sub warn">Only <?= $avail ?> left</span><?php endif; ?>
           <span class="qty-badge" hidden></span>
         </button>
       <?php endforeach; ?>
@@ -70,6 +77,7 @@ page_top($id ? 'Edit Sale' : 'New Sale', 'sale_form.php');
 
       <div id="lines" class="lines"></div>
       <p class="empty" id="emptyOrder">Tap a product to add it.</p>
+      <p class="stock-note" id="stockNote" role="status" hidden></p>
 
       <div class="totals">
         <div id="discRow" hidden><span>Discount</span><span id="discTotal"></span></div>
@@ -108,22 +116,28 @@ page_top($id ? 'Edit Sale' : 'New Sale', 'sale_form.php');
 <script>
 (function () {
   const PRODUCTS = <?= json_encode($productData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-  const lines = new Map();   // product id -> {qty, price, disc, open}
+  const lines = new Map();
   <?= json_encode($initialLines) ?>.forEach(l => lines.set(l.id, {qty: l.qty, price: l.price, disc: l.disc, open: false}));
 
   const $ = s => document.querySelector(s);
   const fmt = n => '₱' + n.toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  // New sale: default to this computer's current date and time (still editable)
   const when = $('#saleWhen');
   if (when.dataset.defaultNow) {
     const d = new Date(), p = n => String(n).padStart(2, '0');
     when.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
+  const avail = id => (PRODUCTS[id] ? PRODUCTS[id].avail : 0);
+  let note = '';
   function add(id) {
-    const l = lines.get(id);
+    const l = lines.get(id), have = l ? l.qty : 0;
+    if (have + 1 > avail(id)) {
+      note = avail(id) <= 0 ? `${PRODUCTS[id].name} is out of stock.` : `Only ${avail(id)} ${PRODUCTS[id].unit} of ${PRODUCTS[id].name} in stock.`;
+      render(); return;
+    }
+    note = '';
     if (l) l.qty += 1; else lines.set(id, {qty: 1, price: PRODUCTS[id].price, disc: 0, open: false});
     render();
   }
@@ -153,16 +167,22 @@ page_top($id ? 'Edit Sale' : 'New Sale', 'sale_form.php');
           <label>Price each <input type="number" class="price" min="0" step="0.01" value="${l.price}"></label>
           <label>Discount <input type="number" class="disc" min="0" step="0.01" value="${l.disc}"></label></div>` : ''}`;
       row.querySelector('.minus').onclick = () => { if (l.qty > 1) l.qty--; else lines.delete(id); render(); };
-      row.querySelector('.plus').onclick = () => { l.qty++; render(); };
+      row.querySelector('.plus').onclick = () => { add(id); };
       row.querySelector('.rm').onclick = () => { lines.delete(id); render(); };
       row.querySelector('.toggle').onclick = () => { l.open = !l.open; render(); };
-      row.querySelector('.q').onchange = e => { l.qty = Math.max(1, parseInt(e.target.value) || 1); render(); };
+      row.querySelector('.q').onchange = e => {
+        const want = Math.max(1, parseInt(e.target.value) || 1);
+        l.qty = Math.min(want, Math.max(1, avail(id)));
+        note = want > l.qty ? `Only ${avail(id)} ${p.unit} of ${p.name} in stock.` : '';
+        render();
+      };
       if (l.open) {
         row.querySelector('.price').onchange = e => { l.price = Math.max(0, parseFloat(e.target.value) || 0); render(); };
         row.querySelector('.disc').onchange = e => { l.disc = Math.max(0, parseFloat(e.target.value) || 0); render(); };
       }
       box.appendChild(row);
     });
+    $('#stockNote').textContent = note; $('#stockNote').hidden = !note;
     $('#emptyOrder').hidden = lines.size > 0;
     $('#clearAll').hidden = lines.size === 0;
     $('#discRow').hidden = disc === 0;

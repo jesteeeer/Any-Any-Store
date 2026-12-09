@@ -302,7 +302,6 @@ label>select {
     outline-offset: 2px;
 }
 
-
 .chips {
     display: flex;
     gap: 6px;
@@ -947,4 +946,78 @@ tbody tr:hover {
     grid-column: 3;
     grid-row: 2;
     justify-self: end;
+}
+
+.warn {
+    color: #b45309;
+    font-weight: 600;
+}
+
+.bad {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.item .sub.warn,
+.item .sub.bad {
+    font-size: 12px;
+}
+
+.item.out {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.item.out:hover {
+    box-shadow: none;
+    border-color: var(--line);
+}
+
+.stock-box {
+    background: #fafaf9;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 12px 2px;
+    margin-bottom: 12px;
+}
+
+.stock-now {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 10px;
+    font-size: 14px;
+    color: var(--muted);
+}
+
+.stock-now b {
+    font-size: 16px;
+    color: var(--text);
+}
+
+.stock-now b.warn {
+    color: #b45309;
+}
+
+.stock-now b.bad {
+    color: var(--danger);
+}
+
+.stock-note {
+    background: #fff7ed;
+    color: #9a3412;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    margin: 8px 0 0;
+}
+
+a.stock-link {
+    text-decoration: none;
+    color: var(--text);
+    border-radius: 6px;
+}
+
+a.stock-link:hover span:first-child {
+    text-decoration: underline;
 }

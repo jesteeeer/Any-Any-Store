@@ -35,7 +35,6 @@ $st = $pdo->prepare("SELECT s.sale_id, s.sale_datetime, s.payment_method, s.cust
 $st->execute($params); $rows = $st->fetchAll();
 $pages = max(1, (int)ceil($count / $per));
 
-// Summary (whole date range)
 $st = $pdo->prepare("SELECT s.payment_method AS k, COUNT(DISTINCT s.sale_id) AS n, SUM($amount) AS total
                      FROM sales s JOIN sale_items i ON i.sale_id = s.sale_id WHERE $range GROUP BY s.payment_method ORDER BY total DESC");
 $st->execute($rangeParams); $byPay = $st->fetchAll();
@@ -46,6 +45,8 @@ $st = $pdo->prepare("SELECT p.product_name, SUM(i.quantity) AS qty, SUM($amount)
                      FROM sales s JOIN sale_items i ON i.sale_id = s.sale_id JOIN products p ON p.product_id = i.product_id
                      WHERE $range GROUP BY p.product_id, p.product_name ORDER BY total DESC LIMIT 5");
 $st->execute($rangeParams); $topProducts = $st->fetchAll();
+$lowStock = $pdo->query('SELECT product_id, product_name, stock, unit FROM products
+                         WHERE is_active = 1 AND stock <= reorder_level ORDER BY stock, product_name LIMIT 6')->fetchAll();
 $rangeTotal = array_sum(array_column($byPay, 'total'));
 $rangeCount = array_sum(array_column($byPay, 'n'));
 
@@ -130,6 +131,13 @@ page_top('Sales', 'index.php');
         <div class="rank"><span><?= h($p['product_name']) ?><small><?= (int)$p['qty'] ?> sold</small></span><span><?= peso($p['total']) ?></span></div>
       <?php endforeach; ?>
       <?php if (!$topProducts): ?><p class="empty">No sales in this range.</p><?php endif; ?>
+
+      <div class="section-label">Low stock</div>
+      <?php foreach ($lowStock as $s): ?>
+        <a class="rank stock-link" href="products.php?id=<?= (int)$s['product_id'] ?>"><span><?= h($s['product_name']) ?></span>
+          <span class="<?= $s['stock'] <= 0 ? 'bad' : 'warn' ?>"><?= $s['stock'] <= 0 ? 'Out' : (int)$s['stock'] . ' left' ?></span></a>
+      <?php endforeach; ?>
+      <?php if (!$lowStock): ?><p class="muted" style="font-size:14px;margin:0">All products have enough stock.</p><?php endif; ?>
 
       <a class="btn block" href="sale_form.php" style="margin-top:18px">New sale</a>
     </div>
