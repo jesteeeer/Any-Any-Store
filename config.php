@@ -1,8 +1,6 @@
 <?php
-// Use Philippine time for dates created on the server
 date_default_timezone_set('Asia/Manila');
 
-// Database connection (XAMPP default: user "root", no password)
 $DB_HOST = getenv('TB_DB_HOST') ?: '127.0.0.1';
 $DB_NAME = getenv('TB_DB_NAME') ?: 'tindahan_bi';
 $DB_USER = getenv('TB_DB_USER') ?: 'root';
@@ -39,13 +37,18 @@ function fail($errors) {
     http_response_code(422);
     exit('<p>' . implode('<br>', array_map('h', (array)$errors)) . '</p><p><a href="javascript:history.back()">Go back</a></p>');
 }
+
+const CATEGORY_COLORS = [1 => '#0284c7', 2 => '#ca8a04', 3 => '#ea580c', 4 => '#dc2626', 5 => '#78716c',
+    6 => '#65a30d', 7 => '#7c3aed', 8 => '#16a34a', 9 => '#b45309', 10 => '#0891b2'];
+function category_color($categoryId) { return CATEGORY_COLORS[(int)$categoryId] ?? '#64748b'; }
+
 function page_top($title, $active) {
     $nav = ['index.php' => 'Sales', 'sale_form.php' => 'New Sale', 'products.php' => 'Products'];
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8">'
        . '<meta name="viewport" content="width=device-width,initial-scale=1">'
        . '<title>' . h($title) . ' | Tindahan Sales Monitor</title>'
        . '<link rel="stylesheet" href="style.css"></head><body>'
-       . '<header><div class="brand">Any-Any Store <span>Sales Monitor</span></div><nav>';
+       . '<header><div class="brand">Any-Any Tindahan <span>Sales Monitor</span></div><nav>';
     foreach ($nav as $href => $label) {
         echo '<a href="' . $href . '"' . ($active === $href ? ' class="on"' : '') . '>' . $label . '</a>';
     }
@@ -53,5 +56,5 @@ function page_top($title, $active) {
     if ($m = flash()) echo '<div class="flash">' . h($m) . '</div>';
 }
 function page_bottom() {
-    echo '</main><footer>Tindahan Sales Monitor &middot; Fictional Store</footer></body></html>';
+    echo '</main><footer>Tindahan Sales Monitor &middot; fictional store &middot; BI final project</footer></body></html>';
 }
